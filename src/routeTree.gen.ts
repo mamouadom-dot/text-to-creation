@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProjectProjectIdRouteImport } from './routes/project.$projectId'
 import { Route as ProjectProjectIdIndexRouteImport } from './routes/project.$projectId.index'
 import { Route as ProjectProjectIdGamingRouteImport } from './routes/project.$projectId.gaming'
+import { Route as ProjectProjectIdPodcastRouteImport } from './routes/project.$projectId.podcast'
 import { Route as ProjectProjectIdClipsIndexRouteImport } from './routes/project.$projectId.clips.index'
 import { Route as ProjectProjectIdClipsClipIdRouteImport } from './routes/project.$projectId.clips.$clipId'
 
@@ -36,6 +37,11 @@ const ProjectProjectIdGamingRoute = ProjectProjectIdGamingRouteImport.update({
   path: '/gaming',
   getParentRoute: () => ProjectProjectIdRoute,
 } as any)
+const ProjectProjectIdPodcastRoute = ProjectProjectIdPodcastRouteImport.update({
+  id: '/podcast',
+  path: '/podcast',
+  getParentRoute: () => ProjectProjectIdRoute,
+} as any)
 const ProjectProjectIdClipsIndexRoute =
   ProjectProjectIdClipsIndexRouteImport.update({
     id: '/clips/',
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/project/$projectId': typeof ProjectProjectIdRouteWithChildren
   '/project/$projectId/gaming': typeof ProjectProjectIdGamingRoute
+  '/project/$projectId/podcast': typeof ProjectProjectIdPodcastRoute
   '/project/$projectId/': typeof ProjectProjectIdIndexRoute
   '/project/$projectId/clips/$clipId': typeof ProjectProjectIdClipsClipIdRoute
   '/project/$projectId/clips/': typeof ProjectProjectIdClipsIndexRoute
@@ -60,6 +67,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/project/$projectId/gaming': typeof ProjectProjectIdGamingRoute
+  '/project/$projectId/podcast': typeof ProjectProjectIdPodcastRoute
   '/project/$projectId': typeof ProjectProjectIdIndexRoute
   '/project/$projectId/clips/$clipId': typeof ProjectProjectIdClipsClipIdRoute
   '/project/$projectId/clips': typeof ProjectProjectIdClipsIndexRoute
@@ -69,6 +77,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/project/$projectId': typeof ProjectProjectIdRouteWithChildren
   '/project/$projectId/gaming': typeof ProjectProjectIdGamingRoute
+  '/project/$projectId/podcast': typeof ProjectProjectIdPodcastRoute
   '/project/$projectId/': typeof ProjectProjectIdIndexRoute
   '/project/$projectId/clips/$clipId': typeof ProjectProjectIdClipsClipIdRoute
   '/project/$projectId/clips/': typeof ProjectProjectIdClipsIndexRoute
@@ -79,6 +88,7 @@ export interface FileRouteTypes {
     | '/'
     | '/project/$projectId'
     | '/project/$projectId/gaming'
+    | '/project/$projectId/podcast'
     | '/project/$projectId/'
     | '/project/$projectId/clips/$clipId'
     | '/project/$projectId/clips/'
@@ -86,6 +96,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/project/$projectId/gaming'
+    | '/project/$projectId/podcast'
     | '/project/$projectId'
     | '/project/$projectId/clips/$clipId'
     | '/project/$projectId/clips'
@@ -94,6 +105,7 @@ export interface FileRouteTypes {
     | '/'
     | '/project/$projectId'
     | '/project/$projectId/gaming'
+    | '/project/$projectId/podcast'
     | '/project/$projectId/'
     | '/project/$projectId/clips/$clipId'
     | '/project/$projectId/clips/'
@@ -134,6 +146,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectProjectIdGamingRouteImport
       parentRoute: typeof ProjectProjectIdRoute
     }
+    '/project/$projectId/podcast': {
+      id: '/project/$projectId/podcast'
+      path: '/podcast'
+      fullPath: '/project/$projectId/podcast'
+      preLoaderRoute: typeof ProjectProjectIdPodcastRouteImport
+      parentRoute: typeof ProjectProjectIdRoute
+    }
     '/project/$projectId/clips/': {
       id: '/project/$projectId/clips/'
       path: '/clips'
@@ -153,6 +172,7 @@ declare module '@tanstack/react-router' {
 
 interface ProjectProjectIdRouteChildren {
   ProjectProjectIdGamingRoute: typeof ProjectProjectIdGamingRoute
+  ProjectProjectIdPodcastRoute: typeof ProjectProjectIdPodcastRoute
   ProjectProjectIdIndexRoute: typeof ProjectProjectIdIndexRoute
   ProjectProjectIdClipsClipIdRoute: typeof ProjectProjectIdClipsClipIdRoute
   ProjectProjectIdClipsIndexRoute: typeof ProjectProjectIdClipsIndexRoute
@@ -160,6 +180,7 @@ interface ProjectProjectIdRouteChildren {
 
 const ProjectProjectIdRouteChildren: ProjectProjectIdRouteChildren = {
   ProjectProjectIdGamingRoute: ProjectProjectIdGamingRoute,
+  ProjectProjectIdPodcastRoute: ProjectProjectIdPodcastRoute,
   ProjectProjectIdIndexRoute: ProjectProjectIdIndexRoute,
   ProjectProjectIdClipsClipIdRoute: ProjectProjectIdClipsClipIdRoute,
   ProjectProjectIdClipsIndexRoute: ProjectProjectIdClipsIndexRoute,

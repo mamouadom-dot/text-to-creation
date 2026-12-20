@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAssets, usePlayback } from "@/editor/hooks";
-import { buildClip, buildComposition, sourceInfo, sourceList } from "@/editor/sources";
+import { buildClip, buildComposition, sourceInfo, sourceList, isStackMode } from "@/editor/sources";
 import { useEditor } from "@/editor/store";
 import { batchSplit, formatDuration, formatTime, ms, validateRange } from "@/editor/time";
 import { CompositionView } from "./CompositionView";
@@ -65,7 +65,7 @@ export function GenerateClipsDialog() {
   const [keep, setKeep] = useState(true);
   const playback = usePlayback(`gen-${key}`);
 
-  const sources = useMemo(() => (project ? sourceList(project, dialog?.source === "gaming" ? "gaming" : undefined) : []), [project, dialog?.source]);
+  const sources = useMemo(() => (project ? sourceList(project, isStackMode(dialog?.source) ? dialog.source : undefined) : []), [project, dialog?.source]);
   const src = project ? sourceInfo(project, key) : null;
 
   // Starting values come from the marks and playhead of the chosen source. They are only a starting point.
@@ -164,7 +164,7 @@ export function GenerateClipsDialog() {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  {src?.kind === "timeline" ? "Uses every visible layer and audible track in the range, frozen as they are now. Later timeline edits will not change these clips." : src?.kind === "gaming" ? "Uses the webcam-over-gameplay layout as it is now." : "Uses the original file directly, ignoring the timeline."}
+                  {src?.kind === "timeline" ? "Uses every visible layer and audible track in the range, frozen as they are now. Later timeline edits will not change these clips." : src?.kind === "gaming" ? "Uses the webcam-over-gameplay layout as it is now." : src?.kind === "podcast" ? "Uses the two-speaker layout as it is now." : "Uses the original file directly, ignoring the timeline."}
                 </p>
               </div>
               <Tabs value={tool} onValueChange={setTool}>

@@ -1,7 +1,6 @@
 # Roadmap
 
 Open
-- Second specialized mode next to Gaming Mode: waiting for the user to say what it should do.
 - Language-model highlight ranking (llama.cpp-style local model): not built; suggestions are rule-based and labelled so.
 - Preview proxies for codecs the built-in player cannot show: not built; such files still export.
 - Scene-change signal for highlight finding, automatic face detection for the webcam crop: not built.

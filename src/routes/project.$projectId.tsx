@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, Clapperboard, CloudOff, Gamepad2, LayoutGrid, Loader2, Redo2, Scissors, SlidersHorizontal, Undo2 } from "lucide-react";
+import { AlertTriangle, Check, Clapperboard, CloudOff, Gamepad2, LayoutGrid, MicVocal, Loader2, Redo2, Scissors, SlidersHorizontal, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ExportDialog } from "@/components/editor/ExportDialog";
@@ -96,6 +96,9 @@ function ProjectLayout() {
           </Link>
           <Link to="/project/$projectId/gaming" params={{ projectId }} className={tab}>
             <Gamepad2 className="size-3.5" /> Gaming Mode
+          </Link>
+          <Link to="/project/$projectId/podcast" params={{ projectId }} className={tab}>
+            <MicVocal className="size-3.5" /> Podcast Mode
           </Link>
         </nav>
         <Button

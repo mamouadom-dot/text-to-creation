@@ -13,7 +13,7 @@ import { compositionFromAsset } from "@/editor/composition";
 import { findHighlights, validateSuggestion, type Suggestion } from "@/editor/highlights";
 import { useAssets, usePlayback } from "@/editor/hooks";
 import { loudness } from "@/editor/media";
-import { buildClip, buildComposition, sourceInfo, sourceList } from "@/editor/sources";
+import { buildClip, buildComposition, sourceInfo, sourceList, isStackMode } from "@/editor/sources";
 import { useEditor } from "@/editor/store";
 import { formatDuration, formatTime, ms, validateRange } from "@/editor/time";
 import { LANGUAGES, MODELS, cachedTranscripts, saveTranscript, transcribeComposition } from "@/editor/transcribe";
@@ -54,7 +54,7 @@ export function FindBestClipsDialog() {
   const ctl = useRef<AbortController | null>(null);
   const playback = usePlayback(`find-${previewId}`);
 
-  const sources = useMemo(() => (project ? sourceList(project, dialog?.source === "gaming" ? "gaming" : undefined).filter((s) => s.kind !== "timeline") : []), [project, dialog?.source]);
+  const sources = useMemo(() => (project ? sourceList(project, isStackMode(dialog?.source) ? dialog.source : undefined).filter((s) => s.kind !== "timeline") : []), [project, dialog?.source]);
   const src = project && key ? sourceInfo(project, key) : null;
   const model = MODELS.find((m) => m.id === modelId) ?? MODELS[0];
 

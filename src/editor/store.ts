@@ -23,6 +23,9 @@ export function newProject(name: string): Project {
     clips: [],
     gaming: { assetId: null, face: { crop: { x: 0.02, y: 0.62, w: 0.28, h: 0.36 }, fit: "fill" }, game: { crop: { ...FULL }, fit: "fill" }, split: 0.3 },
     gamingPresets: [],
+    // Two speakers side by side in a wide shot: the left half goes on top, the right half below.
+    podcast: { assetId: null, face: { crop: { x: 0, y: 0, w: 0.5, h: 1 }, fit: "fill" }, game: { crop: { x: 0.5, y: 0, w: 0.5, h: 1 }, fit: "fill" }, split: 0.5 },
+    podcastPresets: [],
     gallery: { selectedClipId: null, sort: "created" },
   };
 }
@@ -50,7 +53,7 @@ type State = {
   /** Bumped whenever a file is connected or disconnected, so previews reload their sources. */
   filesVersion: number;
   /** Which source the Generate Clips and Find Best Clips dialogs start from. */
-  dialog: { kind: "generate" | "find"; source: "timeline" | "gaming" | string } | null;
+  dialog: { kind: "generate" | "find"; source: "timeline" | "gaming" | "podcast" | string } | null;
   openDialog: (d: State["dialog"]) => void;
   /** Set by the screen that owns a preview, so dialogs can start from the playhead. */
   getPlayhead: (() => number) | null;
@@ -107,6 +110,9 @@ export const useEditor = create<State>((set, get) => {
       set({ status: "loading", project: null, past: [], future: [], selection: [], target: "timeline", ranges: {}, galleryScroll: 0 });
       const project = await getProject(id);
       if (!project) return set({ status: "notfound" });
+      // Projects saved before Podcast Mode existed get its default layout.
+      project.podcast ??= newProject("").podcast;
+      project.podcastPresets ??= [];
       const { missing, needsPermission } = await restoreAssets(project.assets);
       set({ project, status: "ready", missing, needsPermission, save: "saved" });
     },
@@ -161,6 +167,7 @@ export const useEditor = create<State>((set, get) => {
         p.assets = p.assets.filter((a) => a.id !== id);
         p.items = p.items.filter((i) => i.assetId !== id);
         if (p.gaming.assetId === id) p.gaming.assetId = null;
+        if (p.podcast.assetId === id) p.podcast.assetId = null;
       }, { history: true });
       // Only the app's link to the file goes away. The file on disk is never touched.
       detach(id);

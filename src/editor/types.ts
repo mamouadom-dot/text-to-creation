@@ -73,7 +73,7 @@ export type CaptionStyle = {
   uppercase: boolean;
 };
 
-export type ClipOrigin = "exact" | "fixed" | "batch" | "suggestion" | "gaming";
+export type ClipOrigin = "exact" | "fixed" | "batch" | "suggestion" | "gaming" | "podcast";
 export type CaptionMode = "burn" | "sidecar" | "none";
 
 export type Clip = {
@@ -103,6 +103,8 @@ export type Clip = {
 
 export type GamingRegion = { crop: Rect; fit: Fit };
 export type GamingLayout = { assetId: string | null; face: GamingRegion; game: GamingRegion; split: number };
+/** The modes that stack two parts of one recording in a 9:16 frame. Each keeps its own layout and presets. */
+export type StackMode = "gaming" | "podcast";
 export type GamingPreset = { id: string; name: string; face: GamingRegion; game: GamingRegion; split: number };
 
 export type Project = {
@@ -119,6 +121,8 @@ export type Project = {
   clips: Clip[];
   gaming: GamingLayout;
   gamingPresets: GamingPreset[];
+  podcast: GamingLayout;
+  podcastPresets: GamingPreset[];
   gallery: { selectedClipId: string | null; sort: "created" | "source" | "duration" };
 };
 

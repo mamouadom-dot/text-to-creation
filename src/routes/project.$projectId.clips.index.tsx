@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/project/$projectId/clips/")({ component: ClipsPage });
 
-const ORIGIN: Record<Clip["origin"], string> = { exact: "Exact range", fixed: "Fixed duration", batch: "Batch split", suggestion: "Suggestion", gaming: "Gaming layout" };
+const ORIGIN: Record<Clip["origin"], string> = { exact: "Exact range", fixed: "Fixed duration", batch: "Batch split", suggestion: "Suggestion", gaming: "Gaming layout", podcast: "Podcast layout" };
 
 function Cover({ clip, assets }: { clip: Clip; assets: Map<string, Asset> }) {
   const layer = [...clip.composition.layers].reverse().find((l) => l.kind !== "audio");

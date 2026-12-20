@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { batchSplit, formatTime, frameCount, parseTime, validateRange } from "@/editor/time";
 import { compositionFromGaming, compositionFromTimeline, outputSize, placeLayer } from "@/editor/composition";
+import { buildClip, sourceInfo } from "@/editor/sources";
+import { newProject } from "@/editor/store";
 import { editSegmentText, mergeSegments, splitSegment, toSrt, wordsToSegments } from "@/editor/captions";
 import { findHighlights, validateSuggestion } from "@/editor/highlights";
 import type { Asset, TimelineItem, Track } from "@/editor/types";
@@ -78,6 +80,26 @@ describe("gaming layout", () => {
     expect(game?.dest?.h).toBeCloseTo(0.7);
     expect(c.layers.filter((l) => !l.muted)).toHaveLength(1);
     expect(c.layers.every((l) => l.in === 10 && l.duration === 30)).toBe(true);
+  });
+});
+
+describe("podcast layout", () => {
+  it("stacks the two speakers half and half, takes the sound once and labels the clip", () => {
+    const p = newProject("t");
+    p.assets.push(asset);
+    p.podcast.assetId = "a";
+    const src = sourceInfo(p, "podcast");
+    expect(src?.kind).toBe("podcast");
+    const clip = buildClip(p, src!, 10, 40, "exact");
+    const c = clip.composition;
+    expect(clip.origin).toBe("podcast");
+    expect(c.aspect).toBe("9:16");
+    expect(c.layers.find((l) => l.dest?.y === 0)?.crop).toEqual({ x: 0, y: 0, w: 0.5, h: 1 });
+    expect(c.layers.find((l) => l.dest?.y === 0.5)?.crop).toEqual({ x: 0.5, y: 0, w: 0.5, h: 1 });
+    expect(c.layers.filter((l) => !l.muted)).toHaveLength(1);
+    expect(c.layers.every((l) => l.in === 10 && l.duration === 30)).toBe(true);
+    // The gaming layout of the same project is left alone.
+    expect(p.gaming.split).toBe(0.3);
   });
 });
 
