@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { batchSplit, formatTime, frameCount, parseTime, validateRange } from "@/editor/time";
+import { compositionFromGaming, compositionFromTimeline, outputSize, placeLayer } from "@/editor/composition";
+import { editSegmentText, mergeSegments, splitSegment, toSrt, wordsToSegments } from "@/editor/captions";
+import { findHighlights, validateSuggestion } from "@/editor/highlights";
+import type { Asset, TimelineItem, Track } from "@/editor/types";
+
+describe("time entry", () => {
+  it("reads MM:SS and HH:MM:SS.mmm", () => {
+    expect(parseTime("04:00")).toBe(240);
+    expect(parseTime("05:37")).toBe(337);
+    expect(parseTime("01:02:03.250")).toBe(3723.25);
+    expect(parseTime("5:75")).toBeNull();
+    expect(parseTime("abc")).toBeNull();
+    expect(formatTime(337)).toBe("05:37");
+    expect(formatTime(3723.25, true)).toBe("01:02:03.250");
+  });
+});
+
+describe("exact range", () => {
+  it("04:00 to 05:37 is one 97 second clip", () => {
+    const r = validateRange(parseTime("04:00"), parseTime("05:37"), 600);
+    expect(r).toEqual({ ok: true, start: 240, end: 337, duration: 97 });
+  });
+  it("rejects reversed, empty, negative and out-of-bounds ranges instead of fixing them", () => {
+    expect(validateRange(337, 240, 600).ok).toBe(false);
+    expect(validateRange(240, 240, 600).ok).toBe(false);
+    expect(validateRange(-1, 10, 600).ok).toBe(false);
+    expect(validateRange(590, 601, 600).ok).toBe(false);
+    expect(validateRange(600, 610, 600).ok).toBe(false);
+    expect(validateRange(null, 10, 600).ok).toBe(false);
+  });
+  it("treats the end as exclusive when counting frames", () => {
+    expect(frameCount(97, 30)).toBe(2910);
+  });
+});
+
+describe("batch split", () => {
+  it("97 seconds in 40 second pieces with the remainder gives 40, 40, 17", () => {
+    const parts = batchSplit(240, 337, 40, true);
+    expect(parts.map((p) => p.end - p.start)).toEqual([40, 40, 17]);
+    expect(parts[0]?.start).toBe(240);
+    expect(parts[2]?.end).toBe(337);
+  });
+  it("drops the shorter last piece when asked", () => {
+    expect(batchSplit(240, 337, 40, false).map((p) => p.end - p.start)).toEqual([40, 40]);
+  });
+  it("keeps pieces back to back with no gap or overlap", () => {
+    const parts = batchSplit(0, 100.5, 33.3, true);
+    for (let i = 1; i < parts.length; i++) expect(parts[i]?.start).toBe(parts[i - 1]?.end);
+  });
+});
+
+describe("placing a layer", () => {
+  it("never stretches the picture", () => {
+    for (const fit of ["fill", "fit"] as const) {
+      const p = placeLayer(1920, 1080, 1080, 1920, fit, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, { x: 0, y: 0.3, w: 1, h: 0.7 });
+      expect(p.sw / p.sh).toBeCloseTo(p.dw / p.dh, 6);
+    }
+  });
+  it("gives real pixel sizes per shape", () => {
+    expect(outputSize("9:16", 1080)).toEqual({ width: 1080, height: 1920 });
+    expect(outputSize("16:9", 1080)).toEqual({ width: 1920, height: 1080 });
+    expect(outputSize("1:1", 720)).toEqual({ width: 720, height: 720 });
+    expect(outputSize("4:5", 1080)).toEqual({ width: 1080, height: 1350 });
+  });
+});
+
+const asset: Asset = { id: "a", name: "rec.mp4", kind: "video", size: 1, lastModified: 0, fingerprint: "f", duration: 600, width: 1920, height: 1080, fps: 30, hasAudio: true, videoCodec: "avc", audioCodec: "aac", warnings: [] };
+
+describe("gaming layout", () => {
+  it("puts the webcam above the gameplay and takes the sound once", () => {
+    const c = compositionFromGaming(asset, { assetId: "a", face: { crop: { x: 0, y: 0.6, w: 0.3, h: 0.4 }, fit: "fill" }, game: { crop: { x: 0, y: 0, w: 1, h: 1 }, fit: "fill" }, split: 0.3 }, 10, 40);
+    const face = c.layers.find((l) => l.dest?.y === 0);
+    const game = c.layers.find((l) => l.dest?.y === 0.3);
+    expect(c.aspect).toBe("9:16");
+    expect(face?.dest?.h).toBe(0.3);
+    expect(game?.dest?.h).toBeCloseTo(0.7);
+    expect(c.layers.filter((l) => !l.muted)).toHaveLength(1);
+    expect(c.layers.every((l) => l.in === 10 && l.duration === 30)).toBe(true);
+  });
+});
+
+describe("clip from the timeline", () => {
+  it("keeps only what is inside the range, rebased to zero, and is a separate copy", () => {
+    const tracks: Track[] = [{ id: "v2", kind: "video", name: "V2", muted: false }, { id: "v1", kind: "video", name: "V1", muted: false }, { id: "a1", kind: "audio", name: "A1", muted: true }];
+    const base = { assetId: "a", volume: 1, muted: false, fit: "fill" as const };
+    const items: TimelineItem[] = [
+      { ...base, id: "1", kind: "video", trackId: "v1", start: 0, duration: 20, in: 5 },
+      { ...base, id: "2", kind: "image", trackId: "v2", start: 12, duration: 4, in: 0 },
+      { ...base, id: "3", kind: "audio", trackId: "a1", start: 0, duration: 30, in: 0 },
+      { ...base, id: "4", kind: "video", trackId: "v1", start: 40, duration: 5, in: 0 },
+    ];
+    const c = compositionFromTimeline(items, tracks, 10, 18, "9:16");
+    expect(c.duration).toBe(8);
+    expect(c.layers.map((l) => l.kind)).toEqual(["audio", "video", "image"]);
+    const video = c.layers[1];
+    expect(video).toMatchObject({ start: 0, duration: 8, in: 15 });
+    expect(c.layers[2]).toMatchObject({ start: 2, duration: 4 });
+    expect(c.layers[0]?.muted).toBe(true);
+    const first = items[0];
+    if (first) first.start = 99;
+    expect(video?.start).toBe(0);
+  });
+});
+
+describe("captions", () => {
+  const words = [{ text: "Hello", start: 0, end: 0.4 }, { text: "there.", start: 0.4, end: 0.9 }, { text: "Next", start: 2.5, end: 2.9 }, { text: "line", start: 2.9, end: 3.3 }];
+  it("breaks lines at sentence ends and pauses", () => {
+    const segs = wordsToSegments(words);
+    expect(segs.map((s) => s.text)).toEqual(["Hello there.", "Next line"]);
+    expect(segs[0]).toMatchObject({ start: 0, end: 0.9 });
+  });
+  it("splits, merges and rewrites one segment", () => {
+    const [seg] = wordsToSegments(words);
+    if (!seg) throw new Error("no segment");
+    const parts = splitSegment(seg, 0.4);
+    expect(parts?.map((p) => p.text)).toEqual(["Hello", "there."]);
+    if (!parts) throw new Error("no split");
+    expect(mergeSegments(parts[0], parts[1])).toMatchObject({ start: 0, end: 0.9, text: "Hello there." });
+    expect(editSegmentText(seg, "Hi there.").words?.[0]?.text).toBe("Hi");
+    expect(editSegmentText(seg, "Hi").words).toBeUndefined();
+  });
+  it("writes SRT", () => {
+    expect(toSrt([{ id: "x", start: 1.5, end: 3, text: "Hi" }])).toBe("1\n00:00:01,500 --> 00:00:03,000\nHi\n");
+  });
+});
+
+describe("highlight suggestions", () => {
+  const step = 0.5;
+  const values = new Float32Array(7200).fill(0.02);
+  for (let i = 0; i < 7200; i += 40) values[i] = 0.0001; // short pauses
+  for (let t = 3500; t < 3530; t += step) values[Math.floor(t / step)] = 0.4; // loud stretch near the end
+  const env = { step, start: 0, values };
+  const o = { rangeStart: 0, rangeEnd: 3600, target: 30, min: 20, max: 45, count: 5 };
+  it("considers the very end of a long recording", () => {
+    const found = findHighlights(env, null, o);
+    expect(found.some((s) => s.start < 3530 && s.end > 3500)).toBe(true);
+  });
+  it("only returns times inside the range and length limits", () => {
+    for (const s of findHighlights(env, null, { ...o, rangeStart: 600, rangeEnd: 1200 })) expect(validateSuggestion(s, { ...o, rangeStart: 600, rangeEnd: 1200 })).toBe(true);
+  });
+  it("returns nothing for a silent source with no transcript", () => {
+    expect(findHighlights({ step, start: 0, values: new Float32Array(7200) }, null, o)).toEqual([]);
+  });
+  it("rejects suggestions outside the range", () => {
+    expect(validateSuggestion({ start: 3590, end: 3620 }, o)).toBe(false);
+    expect(validateSuggestion({ start: -5, end: 20 }, o)).toBe(false);
+    expect(validateSuggestion({ start: 10, end: 12 }, o)).toBe(false);
+    expect(validateSuggestion({ start: 10, end: 40 }, o)).toBe(true);
+  });
+});
