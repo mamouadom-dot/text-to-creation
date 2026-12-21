@@ -1,6 +1,12 @@
 /** Normalised rectangle: every value is a 0..1 fraction of its parent. */
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Fit = "fill" | "fit";
+/**
+ * A picture moved or resized by hand. x and y shift its centre, as fractions of the output's
+ * width and height; scale multiplies the size Fill or Fit would give it. Shape-independent, so
+ * changing the output shape never stretches the picture.
+ */
+export type Move = { x: number; y: number; scale: number };
 export type AssetKind = "video" | "audio" | "image";
 export type AspectId = "9:16" | "16:9" | "1:1" | "4:5";
 
@@ -40,6 +46,8 @@ export type TimelineItem = {
   crop?: Rect;
   /** Where on the output canvas it goes. */
   dest?: Rect;
+  /** Set when the picture was dragged or resized in the preview. */
+  move?: Move;
 };
 
 export type Track = { id: string; kind: "video" | "audio"; name: string; muted: boolean };
@@ -115,6 +123,8 @@ export type Project = {
   aspect: AspectId;
   /** How a source frame meets the output shape when cut straight from a file. */
   fit: Fit;
+  /** Hand-set position and size per source file, used when cutting straight from that file. */
+  framing?: Record<string, Move>;
   assets: Asset[];
   tracks: Track[];
   items: TimelineItem[];

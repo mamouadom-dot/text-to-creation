@@ -1,10 +1,10 @@
-import { Trash2, Unplug, Volume2, VolumeX } from "lucide-react";
+import { RotateCcw, Trash2, Unplug, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { relink } from "@/editor/actions";
-import { FULL } from "@/editor/composition";
+import { MIN_SCALE } from "@/editor/composition";
 import { useAssets } from "@/editor/hooks";
 import { useEditor } from "@/editor/store";
 import { formatDuration, formatTime, ms } from "@/editor/time";
@@ -49,7 +49,7 @@ export function Inspector() {
 
   if (item) {
     const asset = assets.get(item.assetId);
-    const dest = item.dest ?? FULL;
+    const scale = item.move?.scale ?? 1;
     const { prev, next } = neighbours(project.items, item);
     const maxDur = Math.min(next - item.start, item.kind === "image" ? Infinity : (asset?.duration ?? item.duration) - item.in);
     return (
@@ -89,33 +89,14 @@ export function Inspector() {
                 <ToggleGroupItem value="fit">Fit</ToggleGroupItem>
               </ToggleGroup>
             </Field>
-            <Field label={`Size ${Math.round(dest.w * 100)}%`}>
-              <Slider
-                aria-label="Size on canvas"
-                value={[dest.w * 100]}
-                min={10}
-                max={100}
-                step={1}
-                onValueChange={([v]) =>
-                  live((i) => {
-                    const s = (v ?? 100) / 100;
-                    const d = i.dest ?? FULL;
-                    const cx = d.x + d.w / 2;
-                    const cy = d.y + d.h / 2;
-                    i.dest = { w: s, h: s, x: Math.min(1 - s, Math.max(0, cx - s / 2)), y: Math.min(1 - s, Math.max(0, cy - s / 2)) };
-                  })
-                }
-              />
+            <Field label={`Size ${Math.round(scale * 100)}%`}>
+              <Slider {...grab} aria-label="Size on canvas" value={[scale * 100]} min={MIN_SCALE * 100} max={400} step={1} onValueChange={([v]) => live((i) => void (i.move = { x: i.move?.x ?? 0, y: i.move?.y ?? 0, scale: (v ?? 100) / 100 }))} />
             </Field>
-            {dest.w < 1 && (
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="Left">
-                  <Slider {...grab} aria-label="Horizontal position" value={[dest.x * 100]} min={0} max={(1 - dest.w) * 100} step={1} onValueChange={([v]) => live((i) => void (i.dest = { ...(i.dest ?? FULL), x: (v ?? 0) / 100 }))} />
-                </Field>
-                <Field label="Top">
-                  <Slider {...grab} aria-label="Vertical position" value={[dest.y * 100]} min={0} max={(1 - dest.h) * 100} step={1} onValueChange={([v]) => live((i) => void (i.dest = { ...(i.dest ?? FULL), y: (v ?? 0) / 100 }))} />
-                </Field>
-              </div>
+            <p className="text-xs text-muted-foreground">Drag the picture in the preview to move it, or drag a corner to resize it.</p>
+            {(item.move || item.dest) && (
+              <Button variant="ghost" size="sm" className="w-full" onClick={() => edit((i) => (delete i.move, delete i.dest))}>
+                <RotateCcw /> Reset position and size
+              </Button>
             )}
           </>
         )}

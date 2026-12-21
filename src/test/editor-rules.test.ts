@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { batchSplit, formatTime, frameCount, parseTime, validateRange } from "@/editor/time";
-import { compositionFromGaming, compositionFromTimeline, outputSize, placeLayer } from "@/editor/composition";
+import { compositionFromGaming, compositionFromTimeline, outputSize, pictureBox, placeLayer, settleMove } from "@/editor/composition";
 import { buildClip, sourceInfo } from "@/editor/sources";
 import { newProject } from "@/editor/store";
 import { editSegmentText, mergeSegments, splitSegment, toSrt, wordsToSegments } from "@/editor/captions";
@@ -59,6 +59,31 @@ describe("placing a layer", () => {
       const p = placeLayer(1920, 1080, 1080, 1920, fit, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, { x: 0, y: 0.3, w: 1, h: 0.7 });
       expect(p.sw / p.sh).toBeCloseTo(p.dw / p.dh, 6);
     }
+  });
+  it("moves and resizes a picture by hand without stretching it, cut off at the frame edge", () => {
+    // 1920x1080 in a 1080x1920 frame, Fit: the picture is 1080 wide, 607.5 high, centred.
+    const same = placeLayer(1920, 1080, 1080, 1920, "fit", undefined, undefined, { x: 0, y: 0, scale: 1 });
+    expect(same).toMatchObject(placeLayer(1920, 1080, 1080, 1920, "fit"));
+    // Twice the size and a quarter of the frame to the right: the whole picture would be 2160 wide from x = -270.
+    const box = pictureBox(1920, 1080, 1080, 1920, "fit", undefined, undefined, { x: 0.25, y: 0, scale: 2 });
+    expect(box).toMatchObject({ x: -270, w: 2160, h: 1215 });
+    const p = placeLayer(1920, 1080, 1080, 1920, "fit", undefined, undefined, { x: 0.25, y: 0, scale: 2 });
+    expect(p).toMatchObject({ dx: 0, dw: 1080, dh: 1215, sx: 240, sw: 960, sh: 1080 });
+    expect(p.sw / p.sh).toBeCloseTo(p.dw / p.dh, 6);
+    // Moving up by 10% of the frame height shifts it 192 pixels.
+    expect(placeLayer(1920, 1080, 1080, 1920, "fit", undefined, undefined, { x: 0, y: -0.1, scale: 1 }).dy).toBeCloseTo(same.dy - 192, 6);
+  });
+  it("keeps a moved picture inside its own window in a stacked layout", () => {
+    const top = { x: 0, y: 0, w: 1, h: 0.5 };
+    const p = placeLayer(1920, 1080, 1080, 1920, "fill", undefined, top, { x: 0, y: 0.3, scale: 1 });
+    expect(p.dy + p.dh).toBeLessThanOrEqual(960);
+    expect(p.sw / p.sh).toBeCloseTo(p.dw / p.dh, 6);
+  });
+  it("limits a hand-made move: size 10% to 800%, centre stays in the frame, centre snaps to the middle", () => {
+    expect(settleMove({ x: 3, y: -3, scale: 50 }, 0.5, 0.5).move).toEqual({ x: 0.5, y: -0.5, scale: 8 });
+    expect(settleMove({ x: 0, y: 0, scale: 0.01 }, 0.5, 0.5).move.scale).toBe(0.1);
+    expect(settleMove({ x: 0.01, y: 0.2, scale: 1 }, 0.5, 0.5, true)).toEqual({ move: { x: 0, y: 0.2, scale: 1 }, snapX: true, snapY: false });
+    expect(settleMove({ x: 0.01, y: 0.2, scale: 1 }, 0.5, 0.5, false).move.x).toBe(0.01);
   });
   it("gives real pixel sizes per shape", () => {
     expect(outputSize("9:16", 1080)).toEqual({ width: 1080, height: 1920 });

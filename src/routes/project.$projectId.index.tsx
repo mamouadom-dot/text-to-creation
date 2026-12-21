@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { CompositionView } from "@/components/editor/CompositionView";
+import { CompositionView, type MoveEditing } from "@/components/editor/CompositionView";
 import { Inspector } from "@/components/editor/Inspector";
 import { MediaBin } from "@/components/editor/MediaBin";
 import { Timeline } from "@/components/editor/Timeline";
@@ -34,9 +34,36 @@ function EditorPage() {
 
   const comp = useMemo(() => {
     if (!project) return null;
-    if (asset) return compositionFromAsset(asset, 0, asset.duration, project.aspect, project.fit);
-    return compositionFromTimeline(project.items, project.tracks, 0, total, project.aspect);
-  }, [project?.items, project?.tracks, project?.aspect, project?.fit, asset, total]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (asset) {
+      // A fixed layer id keeps the player in place while the picture is dragged.
+      const c = compositionFromAsset(asset, 0, asset.duration, project.aspect, project.fit, project.framing?.[asset.id]);
+      return { ...c, layers: c.layers.map((l) => ({ ...l, id: asset.id })) };
+    }
+    return compositionFromTimeline(project.items, project.tracks, 0, total, project.aspect, true);
+  }, [project?.items, project?.tracks, project?.aspect, project?.fit, project?.framing, asset, total]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selection = useEditor((s) => s.selection);
+  /** Dragging or resizing the picture in the preview: a source file keeps its framing for the clips cut from it, a timeline item keeps its own. */
+  const moving: MoveEditing = asset
+    ? {
+        onChange: (_id, move) =>
+          mutate((p) => {
+            const f = (p.framing ??= {});
+            if (move) f[asset.id] = move;
+            else delete f[asset.id];
+          }),
+      }
+    : {
+        selected: selection.length === 1 ? (selection[0] ?? null) : null,
+        onSelect: (id) => set({ selection: id ? [id] : [] }),
+        onBegin: () => useEditor.getState().checkpoint(),
+        onChange: (id, move) =>
+          mutate((p) => {
+            const i = p.items.find((x) => x.id === id);
+            if (!i) return;
+            if (move) i.move = move;
+            else delete i.move;
+          }),
+      };
   const duration = comp?.duration ?? 0;
   const range = ranges[key] ?? null;
   const fps = asset?.fps || 30;
@@ -131,9 +158,9 @@ function EditorPage() {
                   </Select>
                 </div>
               </div>
-              <div className="flex min-h-0 flex-1 items-center justify-center p-3">
+              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3">
                 {duration > 0 ? (
-                  <CompositionView comp={comp} assets={assets} playback={playback} filesVersion={filesVersion} />
+                  <CompositionView comp={comp} assets={assets} playback={playback} filesVersion={filesVersion} moving={moving} />
                 ) : (
                   <div className="flex max-w-sm flex-col items-center gap-2 text-center text-muted-foreground">
                     <Film className="size-8" />

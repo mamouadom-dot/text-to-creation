@@ -418,8 +418,24 @@ function ClipEditorPage() {
       )}
       <div className="flex min-h-0 flex-1">
         <section aria-label="Clip preview" className="flex min-w-0 flex-1 flex-col bg-canvas">
-          <div className="flex min-h-0 flex-1 items-center justify-center p-3">
-            <CompositionView comp={clip.composition} assets={assets} playback={playback} filesVersion={filesVersion} captions={clip.captionMode === "burn" ? { segments: clip.captions, style: s } : undefined}>
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3">
+            <CompositionView
+              comp={clip.composition}
+              assets={assets}
+              playback={playback}
+              filesVersion={filesVersion}
+              moving={{
+                // Only this clip's own copy changes; it is written to disk when the drag ends.
+                onChange: (id, move) =>
+                  useEditor.getState().mutate((p) => {
+                    const l = p.clips.find((c) => c.id === clip.id)?.composition.layers.find((x) => x.id === id);
+                    if (!l) return;
+                    if (move) l.move = move;
+                    else delete l.move;
+                  }),
+                onEnd: () => void useEditor.getState().flush(),
+              }}
+              captions={clip.captionMode === "burn" ? { segments: clip.captions, style: s } : undefined}>
               {guides && <div aria-hidden className="pointer-events-none absolute border border-dashed border-primary/50" style={{ left: `${s.margin * 100}%`, right: `${s.margin * 100}%`, top: `${s.margin * 60}%`, bottom: `${s.margin * 60}%` }} />}
             </CompositionView>
           </div>

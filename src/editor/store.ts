@@ -166,6 +166,7 @@ export const useEditor = create<State>((set, get) => {
       get().mutate((p) => {
         p.assets = p.assets.filter((a) => a.id !== id);
         p.items = p.items.filter((i) => i.assetId !== id);
+        if (p.framing) delete p.framing[id];
         if (p.gaming.assetId === id) p.gaming.assetId = null;
         if (p.podcast.assetId === id) p.podcast.assetId = null;
       }, { history: true });

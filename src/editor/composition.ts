@@ -1,4 +1,4 @@
-import { ASPECTS, uid, type AspectId, type Asset, type Composition, type Fit, type GamingLayout, type Layer, type Rect, type TimelineItem, type Track } from "./types";
+import { ASPECTS, uid, type AspectId, type Asset, type Composition, type Fit, type GamingLayout, type Layer, type Move, type Rect, type TimelineItem, type Track } from "./types";
 import { ms } from "./time";
 
 export const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 };
@@ -10,7 +10,17 @@ export type Placement = { sx: number; sy: number; sw: number; sh: number; dx: nu
  * so they cannot disagree. The picture is never stretched: "fill" trims the crop to the
  * target's shape, "fit" shrinks the target to the crop's shape.
  */
-export function placeLayer(srcW: number, srcH: number, outW: number, outH: number, fit: Fit, crop: Rect = FULL, dest: Rect = FULL): Placement {
+export function placeLayer(srcW: number, srcH: number, outW: number, outH: number, fit: Fit, crop: Rect = FULL, dest: Rect = FULL, move?: Move): Placement {
+  if (move) {
+    // The moved picture, cut off at the edges of its window and of the output.
+    const b = pictureBox(srcW, srcH, outW, outH, fit, crop, dest, move);
+    const x0 = Math.max(b.x, 0, dest.x * outW);
+    const x1 = Math.min(b.x + b.w, outW, (dest.x + dest.w) * outW);
+    const y0 = Math.max(b.y, 0, dest.y * outH);
+    const y1 = Math.min(b.y + b.h, outH, (dest.y + dest.h) * outH);
+    if (x1 <= x0 || y1 <= y0) return { sx: 0, sy: 0, sw: 1, sh: 1, dx: 0, dy: 0, dw: 0, dh: 0 };
+    return { sx: crop.x * srcW + (x0 - b.x) / b.k, sy: crop.y * srcH + (y0 - b.y) / b.k, sw: (x1 - x0) / b.k, sh: (y1 - y0) / b.k, dx: x0, dy: y0, dw: x1 - x0, dh: y1 - y0 };
+  }
   let sx = crop.x * srcW;
   let sy = crop.y * srcH;
   let sw = Math.max(1, crop.w * srcW);
@@ -43,6 +53,49 @@ export function placeLayer(srcW: number, srcH: number, outW: number, outH: numbe
   return { sx, sy, sw, sh, dx, dy, dw, dh };
 }
 
+/**
+ * Where the whole (cropped) picture sits on the output before anything is cut off, and its
+ * output-pixels-per-source-pixel scale `k`. With "fill" this is larger than the window.
+ */
+export function pictureBox(srcW: number, srcH: number, outW: number, outH: number, fit: Fit, crop: Rect = FULL, dest: Rect = FULL, move?: Move): { x: number; y: number; w: number; h: number; k: number } {
+  const p = placeLayer(srcW, srcH, outW, outH, fit, crop, dest);
+  let k = p.dw / p.sw;
+  let w = Math.max(1, crop.w * srcW) * k;
+  let h = Math.max(1, crop.h * srcH) * k;
+  let x = p.dx - (p.sx - crop.x * srcW) * k;
+  let y = p.dy - (p.sy - crop.y * srcH) * k;
+  if (move) {
+    const cx = x + w / 2 + move.x * outW;
+    const cy = y + h / 2 + move.y * outH;
+    k *= move.scale;
+    w *= move.scale;
+    h *= move.scale;
+    x = cx - w / 2;
+    y = cy - h / 2;
+  }
+  return { x, y, w, h, k };
+}
+
+export const MIN_SCALE = 0.1;
+export const MAX_SCALE = 8;
+
+/**
+ * Tidies a hand-made move: size stays within limits, the picture's centre stays on the output so
+ * it can always be grabbed again, and (when asked) the centre snaps to the middle of the output.
+ * `cx` and `cy` are where Fill or Fit puts the centre, as fractions of the output.
+ */
+export function settleMove(m: Move, cx: number, cy: number, snap = false, near = 0.015): { move: Move; snapX: boolean; snapY: boolean } {
+  const r = (n: number) => Math.round(n * 10000) / 10000;
+  const axis = (shift: number, c: number) => {
+    const at = c + shift;
+    if (snap && Math.abs(at - 0.5) < near) return { v: 0.5 - c, snapped: true };
+    return { v: Math.min(1, Math.max(0, at)) - c, snapped: false };
+  };
+  const x = axis(m.x, cx);
+  const y = axis(m.y, cy);
+  return { move: { x: r(x.v), y: r(y.v), scale: r(Math.min(MAX_SCALE, Math.max(MIN_SCALE, m.scale))) }, snapX: x.snapped, snapY: y.snapped };
+}
+
 /** Output pixel size for an aspect at a given short-side resolution (720 -> 720x1280 for 9:16). Always even. */
 export function outputSize(aspect: AspectId, shortSide: number): { width: number; height: number } {
   const a = ASPECTS[aspect];
@@ -52,7 +105,7 @@ export function outputSize(aspect: AspectId, shortSide: number): { width: number
 }
 
 /** One clip cut straight from a source file. */
-export function compositionFromAsset(asset: Asset, start: number, end: number, aspect: AspectId, fit: Fit = "fill"): Composition {
+export function compositionFromAsset(asset: Asset, start: number, end: number, aspect: AspectId, fit: Fit = "fill", move?: Move): Composition {
   const layer: Layer = {
     id: uid(),
     assetId: asset.id,
@@ -63,15 +116,17 @@ export function compositionFromAsset(asset: Asset, start: number, end: number, a
     volume: 1,
     muted: false,
     fit,
+    ...(move ? { move } : {}),
   };
   return { aspect, duration: ms(end - start), layers: [layer] };
 }
 
 /**
  * Freezes what the timeline shows and plays in [start, end) into a clip, rebased to zero.
- * Later timeline edits do not reach it. Lower tracks in the list paint first.
+ * Later timeline edits do not reach it. Lower tracks in the list paint first. The live timeline
+ * preview passes keepIds so each layer keeps its item's id and can be edited in place.
  */
-export function compositionFromTimeline(items: TimelineItem[], tracks: Track[], start: number, end: number, aspect: AspectId): Composition {
+export function compositionFromTimeline(items: TimelineItem[], tracks: Track[], start: number, end: number, aspect: AspectId, keepIds = false): Composition {
   const order = new Map(tracks.map((t, i) => [t.id, i]));
   const mutedTracks = new Set(tracks.filter((t) => t.muted).map((t) => t.id));
   const layers: Layer[] = [];
@@ -83,7 +138,7 @@ export function compositionFromTimeline(items: TimelineItem[], tracks: Track[], 
     const { trackId, ...rest } = item;
     layers.push({
       ...rest,
-      id: uid(),
+      id: keepIds ? item.id : uid(),
       start: ms(a - start),
       duration: ms(b - a),
       in: ms(item.in + (a - item.start)),

@@ -31,7 +31,7 @@ export function buildComposition(p: Project, src: SourceInfo, start: number, end
   if (src.kind === "timeline") return compositionFromTimeline(p.items, p.tracks, start, end, p.aspect);
   if (isStackMode(src.kind) && src.asset) return compositionFromGaming(src.asset, p[src.kind], start, end);
   if (!src.asset) throw new Error("Source file not found.");
-  return compositionFromAsset(src.asset, start, end, p.aspect, p.fit);
+  return compositionFromAsset(src.asset, start, end, p.aspect, p.fit, p.framing?.[src.asset.id]);
 }
 
 export function buildClip(p: Project, src: SourceInfo, start: number, end: number, origin: ClipOrigin, extra: Partial<Clip> = {}): Clip {
