@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Unplug } from "lucide-react";
 import { drawCaptions } from "@/editor/captions";
 import { outputSize, placeLayer } from "@/editor/composition";
@@ -30,6 +30,10 @@ export function CompositionView({ comp, assets, playback, captions, className, c
   const out = outputSize(comp.aspect, 720);
   const compRef = useRef(comp);
   compRef.current = comp;
+  /** Files whose picture the built-in player could not show. */
+  const [noPicture, setNoPicture] = useState<string[]>([]);
+  const flag = (assetId: string) => setNoPicture((cur) => (cur.includes(assetId) ? cur : [...cur, assetId]));
+  useEffect(() => setNoPicture([]), [filesVersion]);
   const capRef = useRef(captions);
   capRef.current = captions;
 
@@ -79,11 +83,20 @@ export function CompositionView({ comp, assets, playback, captions, className, c
       }
       return null;
     };
+    playback.waiting = () => {
+      const t = playback.time;
+      for (const l of compRef.current.layers) {
+        const el = els.current.get(l.id);
+        if (el && !el.error && el.networkState !== 3 && t >= l.start && t < l.start + l.duration && (el.seeking || el.readyState < 3)) return true;
+      }
+      return false;
+    };
     sync();
     const off = playback.subscribe(sync);
     return () => {
       off();
       playback.master = null;
+      playback.waiting = null;
     };
   }, [playback, comp, captions, filesVersion]);
 
@@ -137,6 +150,8 @@ export function CompositionView({ comp, assets, playback, captions, className, c
                 playsInline
                 preload="auto"
                 style={{ ...inner, objectFit: "fill" }}
+                onError={() => flag(l.assetId)}
+                onLoadedMetadata={(e) => e.currentTarget.videoWidth === 0 && flag(l.assetId)}
                 ref={(el) => {
                   if (el) els.current.set(l.id, el);
                   else els.current.delete(l.id);
@@ -151,6 +166,11 @@ export function CompositionView({ comp, assets, playback, captions, className, c
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-canvas/90 p-4 text-center text-muted-foreground">
           <Unplug className="size-6" />
           <p className="text-xs">Media offline: {offline[0]}</p>
+        </div>
+      )}
+      {offline.length === 0 && noPicture.some((id) => placed.some((p) => p.l.assetId === id)) && (
+        <div role="status" className="absolute inset-0 flex items-center justify-center overflow-hidden bg-canvas/90 p-2 text-center text-[11px] leading-tight text-muted-foreground">
+          <p>No picture: this computer cannot show {assets.get(noPicture.find((id) => placed.some((p) => p.l.assetId === id)) ?? "")?.videoCodec?.toUpperCase() ?? "this"} video. Convert the file to H.264 MP4 to preview it.</p>
         </div>
       )}
       {children}

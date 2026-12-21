@@ -172,3 +172,18 @@ describe("highlight suggestions", () => {
     expect(validateSuggestion({ start: 10, end: 40 }, o)).toBe(true);
   });
 });
+
+describe("preview clock", () => {
+  it("follows a playing media element", async () => {
+    const { advance } = await import("@/editor/playback");
+    expect(advance(10, 0.016, 10.02, false)).toBe(10.02);
+  });
+  it("waits while the element is still seeking instead of running ahead", async () => {
+    const { advance } = await import("@/editor/playback");
+    expect(advance(28.8, 0.016, null, true)).toBe(28.8);
+  });
+  it("runs on wall time when nothing is playing media", async () => {
+    const { advance } = await import("@/editor/playback");
+    expect(advance(3, 0.5, null, false)).toBe(3.5);
+  });
+});

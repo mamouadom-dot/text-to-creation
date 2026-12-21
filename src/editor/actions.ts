@@ -1,7 +1,24 @@
 import { toast } from "sonner";
-import { pickFiles, registerAsset, relinkAsset, type Picked } from "./media";
+import { checkSupport, pickFiles, registerAsset, relinkAsset, type Picked } from "./media";
 import { useEditor } from "./store";
 import type { Asset } from "./types";
+
+/** Runs the slower decode and preview checks after the file is already listed, then records what they found. */
+async function finishChecks(asset: Asset) {
+  try {
+    const { warnings, hasAudio } = await checkSupport(asset);
+    if (!warnings.length && hasAudio === asset.hasAudio) return;
+    useEditor.getState().mutate((p) => {
+      const a = p.assets.find((x) => x.id === asset.id);
+      if (!a) return;
+      a.hasAudio = hasAudio;
+      a.warnings = [...new Set([...a.warnings, ...warnings])];
+    });
+    for (const w of warnings) toast.warning(`${asset.name}: ${w}`, { duration: 9000 });
+  } catch {
+    /* the file went away meanwhile; nothing to record */
+  }
+}
 
 export async function relink(asset: Asset) {
   const [picked] = await pickFiles(false);
@@ -15,6 +32,7 @@ export async function relink(asset: Asset) {
     });
     useEditor.setState({ missing: s.missing.filter((m) => m !== asset.id), needsPermission: s.needsPermission.filter((m) => m !== asset.id) });
     s.bumpFiles();
+    void finishChecks({ ...asset, ...probed });
     if (same) toast.success(`Reconnected ${asset.name}.`);
     else toast.warning(`${picked.file.name} is not the same file as ${asset.name}. It is now used instead; check your cuts.`);
   } catch (e) {
@@ -37,6 +55,8 @@ export async function importPicked(picked: Picked[], onBusy?: (names: string[]) 
         useEditor.getState().mutate((proj) => void proj.assets.push(asset));
         added.push(asset);
         for (const w of asset.warnings) toast.warning(`${asset.name}: ${w}`, { duration: 9000 });
+        useEditor.getState().bumpFiles();
+        void finishChecks(asset);
         if (!p.handle) sessionOnly = true;
       }
     } catch (e) {

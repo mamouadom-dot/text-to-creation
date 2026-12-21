@@ -70,7 +70,7 @@ function canPlay(file: File, kind: "video" | "audio"): Promise<boolean> {
   });
 }
 
-/** Reads a file's streams. Only the header and index are read, never the whole file. Throws a plain-language reason when unusable. */
+/** Reads a file's streams. Only the header and index are read, never the whole file, and nothing is decoded, so a file is listed at once. Throws a plain-language reason when unusable. */
 export async function probeFile(file: File): Promise<Omit<Asset, "id">> {
   const kind = kindOf(file);
   if (!kind) throw new Error("This file type is not supported. Use MP4, MOV, MKV, WebM, MP3, WAV, JPG or PNG.");
@@ -104,25 +104,45 @@ export async function probeFile(file: File): Promise<Omit<Asset, "id">> {
       videoCodec = await v.getCodec();
       fps = Math.round((await v.computePacketStats(120)).averagePacketRate * 1000) / 1000;
       if (!videoCodec) warnings.push("The video stream uses a codec this app does not recognise, so it cannot be exported.");
-      else if (!(await v.canDecode())) warnings.push(`This computer cannot decode the video codec (${videoCodec}), so it cannot be exported.`);
     }
     let audioCodec: string | null = null;
     let hasAudio = false;
     if (a) {
       audioCodec = await a.getCodec();
-      hasAudio = !!audioCodec && (await a.canDecode());
-      if (!hasAudio) warnings.push(`The audio stream${audioCodec ? ` (${audioCodec})` : ""} cannot be decoded. The clip will be silent and captions cannot be generated.`);
+      hasAudio = !!audioCodec;
+      if (!hasAudio) warnings.push("The audio stream cannot be decoded. The clip will be silent and captions cannot be generated.");
     }
     const extraAudio = (await input.getAudioTracks()).length - 1;
     if (extraAudio > 0) warnings.push(`${extraAudio} extra audio stream${extraAudio > 1 ? "s" : ""} ignored; only the first is used.`);
     const duration = await input.computeDuration();
     if (!(duration > 0)) throw new Error("The file reports no duration. It may be damaged or incomplete.");
     const realKind: AssetKind = v ? "video" : "audio";
-    if (!(await canPlay(file, realKind))) warnings.push("The built-in player cannot preview this file. Cutting and export still use the original.");
     return { ...base, kind: realKind, duration: Math.round(duration * 1000) / 1000, width, height, fps, hasAudio, videoCodec, audioCodec, warnings };
   } finally {
     input.dispose();
   }
+}
+
+/** The slower checks, run after a file is already listed: can this computer decode it, and can the built-in player show it? */
+export async function checkSupport(asset: Asset): Promise<{ warnings: string[]; hasAudio: boolean }> {
+  const file = files.get(asset.id);
+  if (!file || asset.kind === "image") return { warnings: [], hasAudio: asset.hasAudio };
+  const warnings: string[] = [];
+  let hasAudio = asset.hasAudio;
+  const input = openInput(file);
+  try {
+    const v = await input.getPrimaryVideoTrack();
+    if (v && asset.videoCodec && !(await v.canDecode())) warnings.push(`This computer cannot decode the video codec (${asset.videoCodec}), so it cannot be exported.`);
+    const a = await input.getPrimaryAudioTrack();
+    if (a && hasAudio && !(await a.canDecode())) {
+      hasAudio = false;
+      warnings.push(`The audio stream (${asset.audioCodec}) cannot be decoded. The clip will be silent and captions cannot be generated.`);
+    }
+  } finally {
+    input.dispose();
+  }
+  if (!(await canPlay(file, asset.kind))) warnings.push("The built-in player cannot preview this file. Cutting and export still use the original.");
+  return { warnings, hasAudio };
 }
 
 export type Picked = { file: File; handle?: FileSystemFileHandle };

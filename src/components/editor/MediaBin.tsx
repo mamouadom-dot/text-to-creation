@@ -16,7 +16,7 @@ const ICON = { video: FileVideo, audio: FileAudio, image: FileImage };
 const size = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`);
 
 function Row({ asset, offline, active, onRemove }: { asset: Asset; offline: boolean; active: boolean; onRemove: () => void }) {
-  const frame = useFrame(asset.kind === "audio" ? undefined : asset, Math.min(asset.duration / 2, 10), 160);
+  const frame = useFrame(asset.kind === "audio" ? undefined : asset, Math.min(asset.duration / 2, 1), 160);
   const Icon = ICON[asset.kind];
   const { set, mutate } = useEditor.getState();
   return (
@@ -116,8 +116,14 @@ export function MediaBin() {
           <Row key={a.id} asset={a} offline={missing.includes(a.id) || needs.includes(a.id)} active={target === a.id} onRemove={() => setRemoving(a)} />
         ))}
         {busy.map((n, i) => (
-          <li key={`${n}-${i}`} className="flex items-center gap-2 p-1.5 text-xs text-muted-foreground" role="status">
-            <Loader2 className="size-3.5 animate-spin" /> <span className="truncate">Reading {n}…</span>
+          <li key={`${n}-${i}`} className="flex items-center gap-2 p-1.5" role="status" aria-label={`Reading ${n}`}>
+            <span className="flex h-9 w-14 shrink-0 items-center justify-center rounded-sm bg-canvas">
+              <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs">{n}</span>
+              <span className="block text-[11px] text-muted-foreground">Reading…</span>
+            </span>
           </li>
         ))}
         {project.assets.length === 0 && busy.length === 0 && (
